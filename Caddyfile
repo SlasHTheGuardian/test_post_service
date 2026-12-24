@@ -1,18 +1,34 @@
 {
-	default_sni 194.87.125.147
+	default_sni {$PUBLIC_IP}
 	servers {
 		protocols h1 h2
 	}
 }
 
-https://194.87.125.147 {
+(backend) {
+	reverse_proxy post-server:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+https://{$PUBLIC_IP} {
 	tls {
 		issuer acme https://acme-v02.api.letsencrypt.org/directory {
 			profile shortlived
 		}
 	}
 
-	reverse_proxy post-server:8080 {
-		header_up X-Real-IP {remote_host}
+	import backend
+}
+
+(nip-on) {
+	https://{$PUBLIC_IP}.nip.io {
+		import backend
 	}
 }
+
+(nip-off) {
+	# IP only.
+}
+
+import nip-{$NIP_IO:off}

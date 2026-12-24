@@ -23,6 +23,9 @@ services:
 
   https:
     image: caddy:2.11.7-alpine
+    environment:
+      PUBLIC_IP: "${PUBLIC_IP:-194.87.125.147}"
+      NIP_IO: "${NIP_IO:-off}"
     ports:
       - "80:80"
       - "443:443"
