@@ -8,6 +8,7 @@ services:
       - "8080"
     environment:
       TRUST_PROXY: "true"
+      MONITOR_PASSWORD: "${MONITOR_PASSWORD:-}"
     networks:
       - backend
     volumes:

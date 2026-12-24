@@ -8,7 +8,8 @@ ENV NODE_ENV=production \
     LOG_DIR=/app/logs
 
 RUN mkdir -p /app/logs && chown node:node /app/logs
-COPY --chown=node:node package.json server.js ./
+COPY --chown=node:node package.json server.js monitor.js ./
+COPY --chown=node:node public/ ./public/
 
 USER node
 

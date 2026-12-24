@@ -5,3 +5,5 @@ requests.jsonl
 get.jsonl
 post.jsonl
 post-server.tar
+.monitor-password
+.env

@@ -3,3 +3,6 @@
 !Dockerfile
 !package.json
 !server.js
+!monitor.js
+!public/
+!public/**

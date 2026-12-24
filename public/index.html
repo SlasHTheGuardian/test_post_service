@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Поток · Монитор запросов</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23614aea' rx='8'/%3E%3Cpath d='M4 17h5l4-9 5 16 4-10h6' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/monitor/style.css">
+  <script type="module" src="/monitor/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M1 13h5l4-10 5 18 4-11h4"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+    <symbol id="exit" viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m5-4 5-5-5-5m5 5H9"/></symbol>
+    <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8Z"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="search-icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5m-9 5L3 7m5-3 9 5"/></symbol>
+    <symbol id="stack" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M18 6 6 18m0-11v11h11"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 6v1"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M3 12h18M10 5l-7 7 7 7"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="m3 10 18-7-7 18-3-8Zm8 3L21 3"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></symbol>
+    <symbol id="braces" viewBox="0 0 24 24"><path d="M9 3H8a2 2 0 0 0-2 2v4l-3 3 3 3v4a2 2 0 0 0 2 2h1m6-18h1a2 2 0 0 1 2 2v4l3 3-3 3v4a2 2 0 0 1-2 2h-1"/></symbol>
+  </svg>
+
+  <main id="login" hidden>
+    <div class="login-card">
+      <div class="art">
+        <div class="brand"><i class="logo"><svg><use href="#pulse"/></svg></i>Поток</div>
+        <svg class="waves" viewBox="0 0 450 250" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="tint"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#d5cdff"/><stop offset="1" stop-color="#8cfcea"/></linearGradient>
+            <path id="wave" d="M-25 142C62 142 90 76 147 85S218 205 280 137 347 30 460 72"/>
+          </defs>
+          <g id="lines" fill="none" stroke="url(#tint)"></g>
+          <circle cx="147" cy="85" r="6" fill="white"/><circle cx="147" cy="85" r="14" fill="none" stroke="#fff8"/>
+          <circle cx="280" cy="137" r="6" fill="#8cfcea"/><circle cx="280" cy="137" r="14" fill="none" stroke="#8cfcea99"/>
+        </svg>
+        <div class="art-caption">Монитор запросов <span>GET</span><span>POST</span></div>
+      </div>
+      <form id="credentials">
+        <h1>Вход в панель</h1>
+        <p class="host"></p>
+        <label for="password">Пароль</label>
+        <div class="input"><svg><use href="#lock"/></svg><input id="password" type="password" autocomplete="current-password" placeholder="Введите пароль" required>
+          <button type="button" class="icon" id="reveal" aria-label="Показать пароль"><svg><use href="#eye"/></svg></button>
+        </div>
+        <div role="alert" id="error"></div>
+        <button class="primary">Войти <svg><use href="#arrow"/></svg></button>
+        <details><summary>Где найти пароль?</summary>В папке проекта на сервере выполните<code>sudo docker compose exec post-server cat /app/logs/.monitor-password</code></details>
+      </form>
+    </div>
+  </main>
+
+  <div id="dashboard" hidden>
+    <header>
+      <div class="wrap top">
+        <div class="brand"><i class="logo"><svg><use href="#pulse"/></svg></i>Поток</div>
+        <span class="host"></span>
+        <span id="status" role="status">Подключение</span>
+        <button class="icon" id="theme" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#moon"/></svg></button>
+        <button class="icon" id="logout" aria-label="Выйти" title="Выйти"><svg><use href="#exit"/></svg></button>
+      </div>
+    </header>
+    <main class="wrap workspace">
+      <div class="titlebar">
+        <h1>Журнал запросов</h1>
+        <div class="actions">
+          <button id="pause"><svg><use href="#pause-icon"/></svg>Пауза</button>
+          <button id="export" class="primary" title="Скачать отфильтрованные запросы в JSON" disabled><svg><use href="#download"/></svg>Экспорт</button>
+        </div>
+      </div>
+      <section class="panel stats" aria-label="Статистика по ленте">
+        <div class="counter"><i><svg><use href="#stack"/></svg></i><div>В ленте<strong id="total">0</strong></div></div>
+        <div class="counter"><i class="GET"><svg><use href="#down"/></svg></i><div>GET<strong id="gets">0</strong></div></div>
+        <div class="counter"><i class="POST"><svg><use href="#up"/></svg></i><div>POST<strong id="posts">0</strong></div></div>
+        <div class="activity">
+          <div>Активность <span>за 60 секунд</span></div>
+          <svg id="chart" viewBox="0 0 600 42" preserveAspectRatio="none" role="img" aria-label="Запросы по секундам"></svg>
+        </div>
+      </section>
+      <div class="columns">
+        <section class="panel feed" aria-label="Лента запросов">
+          <div class="controls">
+            <div class="filters" role="group" aria-label="Метод">
+              <button data-method="all" aria-pressed="true">Все</button>
+              <button data-method="GET" aria-pressed="false">GET</button>
+              <button data-method="POST" aria-pressed="false">POST</button>
+            </div>
+            <label class="input"><svg><use href="#search-icon"/></svg>
+              <input id="search" type="search" aria-label="Поиск по URL, IP, ID и данным" placeholder="Поиск по URL, IP…" autocomplete="off">
+            </label>
+          </div>
+          <div id="list"></div>
+          <div class="foot"><span id="shown"></span><button id="test"><svg><use href="#send"/></svg>Тестовый запрос</button></div>
+        </section>
+        <section class="panel inspector" aria-label="Детали запроса">
+          <button id="return"><svg><use href="#back"/></svg>К списку</button>
+          <div id="details"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <dialog id="sample">
+    <form method="dialog">
+      <h2>Тестовый запрос</h2>
+      <p>Запрос попадёт в ленту и сохранится в файле журнала.</p>
+      <div class="filters"><button type="button" data-demo="GET" aria-pressed="true">GET</button><button type="button" data-demo="POST" aria-pressed="false">POST</button></div>
+      <pre id="example"></pre>
+      <div class="actions"><button>Отмена</button><button type="button" class="primary" id="send-test"><svg><use href="#send"/></svg>Отправить</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

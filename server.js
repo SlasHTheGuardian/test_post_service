@@ -4,6 +4,7 @@ import { isIP } from 'node:net';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createMonitor, resolvePassword } from './monitor.js';
 
 const defaultLogDirectory = resolve(dirname(fileURLToPath(import.meta.url)), 'logs');
 
@@ -100,8 +101,10 @@ export function createPostServer({
   maxBodyBytes = 1024 * 1024,
   logger = console,
   trustProxy = false,
+  monitorPassword,
 } = {}) {
   const logs = createLogStore({ directory: logDirectory, logger });
+  const monitor = createMonitor({ password: monitorPassword, secure: trustProxy });
 
   const server = http.createServer((request, response) => {
     let requestUrl;
@@ -113,6 +116,8 @@ export function createPostServer({
       sendJson(response, 400, { error: 'Invalid request URL.' });
       return;
     }
+
+    if (monitor.handle(request, response, requestUrl.pathname)) return;
 
     if (request.method === 'GET' && requestUrl.pathname === '/health') {
       request.resume();
@@ -167,7 +172,7 @@ export function createPostServer({
       const text = body.toString('utf8');
       const isUtf8 = Buffer.from(text, 'utf8').equals(body);
       const headers = { ...request.headers };
-      for (const name of ['authorization', 'proxy-authorization', 'cookie']) {
+      for (const name of ['authorization', 'proxy-authorization', 'cookie', 'x-api-key']) {
         if (name in headers) headers[name] = '[REDACTED]';
       }
       // In Compose, only Caddy can reach this service. Caddy overwrites this
@@ -204,6 +209,7 @@ export function createPostServer({
         requestId: record.id,
         receivedBytes: record.receivedBytes,
       });
+      monitor.publish(record);
     });
   });
 
@@ -212,6 +218,7 @@ export function createPostServer({
   server.setTimeout(30_000, (socket) => socket.destroy());
   server.logPaths = logs.paths;
   server.flushLogs = () => logs.flush();
+  server.closeMonitor = monitor.close;
   server.on('listening', () => {
     void logs.service('info', 'Server started', { address: server.address(), logDirectory });
   });
@@ -220,7 +227,7 @@ export function createPostServer({
   return server;
 }
 
-function start() {
+async function start() {
   const host = process.env.HOST ?? '0.0.0.0';
   const port = Number(process.env.PORT ?? 80);
   const maxBodyBytes = Number(process.env.MAX_BODY_BYTES ?? 1024 * 1024);
@@ -237,13 +244,22 @@ function start() {
     return;
   }
 
-  const server = createPostServer({ logDirectory, maxBodyBytes, trustProxy: process.env.TRUST_PROXY === 'true' });
+  let monitorPassword;
+  try {
+    monitorPassword = await resolvePassword(logDirectory);
+  } catch (error) {
+    console.error('Monitor disabled. Check MONITOR_PASSWORD or access to .monitor-password.', error.code);
+  }
+  const server = createPostServer({
+    logDirectory, maxBodyBytes, monitorPassword, trustProxy: process.env.TRUST_PROXY === 'true',
+  });
   server.on('error', () => {
     process.exitCode = 1;
   });
   server.listen(port, host);
 
   const stop = () => {
+    server.closeMonitor();
     server.close(() => { void server.flushLogs(); });
     setTimeout(() => server.closeAllConnections(), 5000).unref();
   };

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createPostServer } from './server.js';
+import { resolvePassword } from './monitor.js';
 
 async function setup(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'post-server-'));
@@ -157,7 +158,7 @@ test('GET accepts any path and saves repeated requests as separate records', asy
   assert.equal(new Set(saved.map((record) => record.id)).size, paths.length);
 });
 
-test('former frontend routes now accept GET data and return JSON only', async (t) => {
+test('root and /ui remain available to GET clients alongside the monitor', async (t) => {
   const { url, getLogFile: logFile } = await setup(t);
   const paths = ['/', '/ui', '/ui/', '/ui/styles.css', '/ui/app.js'];
   for (const path of paths) {
@@ -302,4 +303,126 @@ test('unavailable service log reports to stderr without losing successfully stor
   assert.match(messages.join('\n'), /Cannot write service log/);
   assert.equal((await fetch(`${url}/save?message=works`)).status, 200);
   assert.deepEqual((await records(getLogFile))[0].query, { message: 'works' });
+});
+
+const monitorPassword = 'пароль-тест';
+
+async function signIn(url, password = monitorPassword) {
+  return fetch(url + '/monitor/session', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + Buffer.from(password).toString('base64') },
+  });
+}
+
+async function openFeed(t, url, cookie) {
+  const response = await fetch(url + '/monitor/events', {
+    headers: { cookie }, signal: AbortSignal.timeout(7000),
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/event-stream/);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  t.after(() => reader.cancel().catch(() => {}));
+  let pending = '';
+  return async function next(type) {
+    while (!pending.includes('\n\n')) {
+      const { done, value } = await reader.read();
+      if (done) return null;
+      pending += value;
+    }
+    const [event, data] = pending.slice(0, pending.indexOf('\n\n')).split('\n');
+    pending = pending.slice(pending.indexOf('\n\n') + 2);
+    assert.equal(event, 'event: ' + type);
+    return JSON.parse(data.slice(6));
+  };
+}
+
+test('monitor creates one persistent password and never exposes it through request routes', async (t) => {
+  const { url, logDirectory } = await setup(t);
+  const password = await resolvePassword(logDirectory);
+  assert.ok(password);
+  assert.equal(await resolvePassword(logDirectory), password);
+  assert.equal((await fetch(url + '/monitor/events')).status, 503);
+  const response = await fetch(url + '/.monitor-password');
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal((await response.text()).includes(password), false);
+});
+
+test('monitor assets, rejected logins and sessions do not create incoming request records', async (t) => {
+  const { url, logFile, getLogFile, serviceLogFile } = await setup(t, { monitorPassword, trustProxy: true });
+  for (const [file, type] of [['', 'text/html'], ['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css']]) {
+    const response = await fetch(url + '/monitor' + file);
+    assert.equal(response.status, 200);
+    assert.ok(response.headers.get('content-type').startsWith(type));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal((await response.text()).includes(monitorPassword), false);
+  }
+  assert.equal((await fetch(url + '/monitor/events')).status, 401);
+  assert.equal((await signIn(url, 'wrong')).status, 401);
+  const auth = await signIn(url);
+  assert.equal(auth.status, 204);
+  const cookie = auth.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly; SameSite=Strict; Max-Age=\d+; Secure/);
+  assert.match(cookie, /Path=\/monitor;/);
+  assert.equal((await fetch(url + '/monitor/session', { headers: { cookie } })).status, 204);
+  await assert.rejects(readFile(logFile), { code: 'ENOENT' });
+  await assert.rejects(readFile(getLogFile), { code: 'ENOENT' });
+  assert.equal((await readFile(serviceLogFile, 'utf8')).includes(monitorPassword), false);
+});
+
+test('stream contains only committed GET and POST data, masks secrets and closes on logout', async (t) => {
+  const { url, logFile } = await setup(t, { monitorPassword });
+  const cookie = (await signIn(url)).headers.get('set-cookie').split(';')[0];
+  const get = await (await fetch(url + '/?tag=a&tag=b&empty')).json();
+  const next = await openFeed(t, url, cookie);
+  const records = await next('snapshot');
+  assert.equal(records.length, 1);
+  assert.equal(records[0].id, get.requestId);
+  assert.deepEqual(records[0].query, { tag: ['a', 'b'], empty: '' });
+  await fetch(url + '/health');
+  await mkdir(logFile);
+  assert.equal((await fetch(url, { method: 'POST', body: 'failed' })).status, 500);
+  await rm(logFile, { recursive: true });
+  const body = '{"x":"Привет\\n<script>","n":9007199254740993}';
+  const post = await (await fetch(url + '/hook?event=create', {
+    method: 'POST', body,
+    headers: { 'x-api-key': 'sensitive', authorization: 'sensitive', cookie: 'sensitive' },
+  })).json();
+  const { count, record } = await next('request');
+  assert.equal(count, 2);
+  assert.equal(record.method, 'POST');
+  assert.equal(record.id, post.requestId);
+  assert.equal(record.body, body);
+  assert.equal(record.query.event, 'create');
+  assert.equal(record.headers['x-api-key'], '[REDACTED]');
+  assert.doesNotMatch(JSON.stringify(record), /sensitive/);
+  assert.doesNotMatch(await readFile(logFile, 'utf8'), /sensitive/);
+  assert.equal((await fetch(url + '/monitor/session', { method: 'DELETE', headers: { cookie } })).status, 204);
+  assert.equal(await next(), null);
+  assert.equal((await fetch(url + '/monitor/events', { headers: { cookie } })).status, 401);
+});
+
+test('snapshots are newest first and bounded by count and byte size', async (t) => {
+  const { url } = await setup(t, { monitorPassword });
+  const cookie = (await signIn(url)).headers.get('set-cookie').split(';')[0];
+  for (let i = 0; i < 201; i++) await fetch(url + '/save?i=' + i);
+  const next = await openFeed(t, url, cookie);
+  const records = await next('snapshot');
+  assert.equal(records.length, 200);
+  assert.equal(records[0].query.i, '200');
+  assert.equal(records.at(-1).query.i, '1');
+  for (let i = 0; i < 8; i++) {
+    await fetch(url, { method: 'POST', body: 'a'.repeat(1024 * 1024) });
+    const data = await next('request');
+    if (i === 7) assert.equal(data.count, 7);
+  }
+  const reconnect = await openFeed(t, url, cookie);
+  assert.equal((await reconnect('snapshot')).length, 7);
+});
+
+test('monitor throttles repeated unsuccessful attempts without blocking ingestion', async (t) => {
+  const { url } = await setup(t, { monitorPassword });
+  for (let i = 0; i < 10; i++) assert.equal((await signIn(url, 'wrong')).status, 401);
+  assert.equal((await signIn(url, 'wrong')).status, 429);
+  assert.equal((await fetch(url + '/save')).status, 200);
 });
