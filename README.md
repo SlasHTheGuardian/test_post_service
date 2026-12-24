@@ -1,7 +1,7 @@
 # GET / POST service — HTTPS
 
-Сервис принимает GET и POST по адресу **https://82.202.139.43/** и возвращает JSON.
-Панель запросов доступна по адресу **https://82.202.139.43/monitor**.
+Сервис принимает GET и POST по адресу **https://194.87.125.147/** и возвращает JSON.
+Панель запросов доступна по адресу **https://194.87.125.147/monitor**.
 
 ## Как открыть панель
 
@@ -13,9 +13,11 @@ sudo docker compose up -d --build --wait
 sudo docker compose exec post-server cat /app/logs/.monitor-password
 ```
 
-Последняя команда выводит пароль. Вставьте его на странице [/monitor](https://82.202.139.43/monitor).
-Если IP сервера поменялся, замените его в обоих местах в `Caddyfile` перед запуском
-и используйте новый адрес в браузере. О выпуске сертификата см. ниже.
+Последняя команда выводит пароль. Вставьте его на странице [/monitor](https://194.87.125.147/monitor).
+Если вы перенесли сервис на другой IP, проверьте адрес в обоих местах в `Caddyfile`.
+Чтобы уже запущенный Caddy прочитал новый файл после смены IP, выполните
+`sudo docker compose up -d --force-recreate --no-deps https`.
+Проверьте выпуск сертификата командой `sudo docker compose logs --tail=50 https`.
 
 - При первом запуске сервер создаёт случайный пароль в томе `post-server-logs`.
   Файл скрытый, его видно через `ls -la /app/logs`. Храните пароль отдельно от журналов,
@@ -43,7 +45,7 @@ sudo docker compose exec post-server cat /app/logs/.monitor-password
 
 ## Запуск на публичном сервере
 
-Запускайте проект **на машине, которой принадлежит IP 82.202.139.43**, либо на машине,
+Запускайте проект **на машине, которой принадлежит IP 194.87.125.147**, либо на машине,
 на которую проброшены порты этого IP. Нужны Docker Engine и Docker Compose с Linux containers.
 Локальный запуск на другом компьютере не выпустит сертификат для этого публичного адреса.
 
@@ -74,13 +76,13 @@ docker compose up -d --build
 docker compose logs -f https
 ```
 
-Caddy автоматически запросит **доверенный сертификат Let's Encrypt для 82.202.139.43**.
+Caddy автоматически запросит **доверенный сертификат Let's Encrypt для 194.87.125.147**.
 До завершения выпуска HTTPS может быть недоступен. Успешная проверка ниже подтверждает,
 что сервис работает и сертификату доверяет клиент. Выход из просмотра логов — Ctrl+C;
 контейнеры продолжат работать.
 
 ```sh
-curl -i https://82.202.139.43/health
+curl -i https://194.87.125.147/health
 ```
 
 Ожидается HTTP 200 и `{"status":"ok"}` **без `-k` / `--insecure`**.
@@ -110,19 +112,19 @@ curl -i https://82.202.139.43/health
 GET с параметрами:
 
 ```cmd
-curl.exe "https://82.202.139.43/save?message=hello&id=123"
+curl.exe "https://194.87.125.147/save?message=hello&id=123"
 ```
 
 POST с JSON:
 
 ```cmd
-curl.exe -X POST "https://82.202.139.43/" -H "Content-Type: application/json" -d "{\"message\":\"hello\",\"id\":123}"
+curl.exe -X POST "https://194.87.125.147/" -H "Content-Type: application/json" -d "{\"message\":\"hello\",\"id\":123}"
 ```
 
 Для пробелов и специальных символов используйте кодирование curl:
 
 ```cmd
-curl.exe --get "https://82.202.139.43/save" --data-urlencode "message=hello world" --data-urlencode "id=123"
+curl.exe --get "https://194.87.125.147/save" --data-urlencode "message=hello world" --data-urlencode "id=123"
 ```
 
 Поддерживается любой путь, включая `/`, `/save`, `/post`, `/webhook`.
@@ -228,12 +230,12 @@ docker compose cp post-server:/app/logs/service.log ./service.log
 ```sh
 git pull --ff-only
 docker compose up -d --build
-docker compose exec https caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose up -d --force-recreate --no-deps https
 docker compose ps
 ```
 
-Команда `reload` применяет обновлённый `Caddyfile`: изменение файла в Git само
-по себе не заставляет уже работающий Caddy перечитать конфигурацию.
+Пересоздание `https` нужно только при изменении `Caddyfile`. Так контейнер
+подключит актуальную версию файла, даже если Git заменил его при обновлении.
 
 Остановка:
 

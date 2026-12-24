@@ -1,11 +1,11 @@
 {
-	default_sni 82.202.139.43
+	default_sni 194.87.125.147
 	servers {
 		protocols h1 h2
 	}
 }
 
-https://82.202.139.43 {
+https://194.87.125.147 {
 	tls {
 		issuer acme https://acme-v02.api.letsencrypt.org/directory {
 			profile shortlived
